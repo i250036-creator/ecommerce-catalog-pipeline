@@ -1,0 +1,647 @@
+{
+  "name": "project6_catalog_pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "catalog-pipeline",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "5cccc55c-007f-469b-8239-86548ddf239c",
+      "name": "Webhook — Receive Scraped Data",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        112
+      ],
+      "webhookId": "catalog-pipeline-hook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "products-check",
+              "leftValue": "={{ $json.body.products }}",
+              "rightValue": "",
+              "operator": {
+                "type": "array",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5564ce30-f338-4098-82b8-af3344356749",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Split the products array into individual items for processing\nconst products = $input.item.json.body.products;\nreturn products.map(product => ({ json: product }));"
+      },
+      "id": "0001778e-2149-43ac-a63b-5f5803e5647c",
+      "name": "Split Products",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "id"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "You are a data normalization assistant for an e-commerce catalog.\nGiven a raw product record, clean and standardize it.\n\nReturn ONLY valid JSON:\n{\n  \"normalized_name\": \"<clean, properly capitalized product name>\",\n  \"category_standardized\": \"<standardized category name>\",\n  \"description_summary\": \"<one sentence summary based on the name and category>\"\n}\n\nReturn ONLY valid JSON. No extra text. No markdown.",
+              "role": "system"
+            },
+            {
+              "content": "==Name: {{ $json.name }}\nPrice: {{ $json.price }}\nCategory: {{ $json.category }}\nAvailability: {{ $json.availability }}\nRating: {{ $json.rating }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "689bc5ac-6c02-4275-bf42-efebafdf2022",
+      "name": "GPT-4o — Normalize Product",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        160,
+        0
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "WlpzZUAMEASrW59t",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $input.item.json.message.content;\nlet parsed;\ntry {\n  parsed = JSON.parse(raw.replace(/```json|```/g, '').trim());\n} catch(e) {\n  parsed = {\n    normalized_name: 'Unknown',\n    category_standardized: 'Unknown',\n    description_summary: 'Could not process'\n  };\n}\n\n// Get original product using pairedItem — reliable item-to-item tracing\nconst originalItem = $('Split Products').itemMatching($itemIndex);\nconst original = originalItem?.json || {};\n\nreturn {\n  json: {\n    product_id: original.product_id,\n    original_name: original.name,\n    normalized_name: parsed.normalized_name,\n    price: original.price,\n    price_numeric: original.price_numeric,\n    category: parsed.category_standardized,\n    description_summary: parsed.description_summary,\n    image_url: original.image_url,\n    availability: original.availability,\n    rating: original.rating,\n    processed_at: new Date().toISOString()\n  }\n};"
+      },
+      "id": "ffceda7b-a27a-4616-9d47-be23c811be57",
+      "name": "Format Normalized Product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge all processed products back into a single array\nconst allItems = $input.all();\nconst products = allItems.map(item => item.json);\n\nreturn {\n  json: {\n    products: products,\n    total_count: products.length,\n    merged_at: new Date().toISOString()\n  }\n};"
+      },
+      "id": "4f12635f-6f8a-4234-a625-2b44d3a4d738",
+      "name": "Merge Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "14sH8As9lTsQ_gUs7h2z7lGt-cSiPisVtZ91RB66KVbA",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/14sH8As9lTsQ_gUs7h2z7lGt-cSiPisVtZ91RB66KVbA/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "8232eafc-9c90-4798-826f-a0c5d0452d5d",
+      "name": "Get Previous Catalog Data",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        192
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "JNKYkSikFuQJ179A",
+          "name": "Google Sheets OAuth2 API"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "clear",
+        "documentId": {
+          "__rl": true,
+          "value": "14sH8As9lTsQ_gUs7h2z7lGt-cSiPisVtZ91RB66KVbA",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/14sH8As9lTsQ_gUs7h2z7lGt-cSiPisVtZ91RB66KVbA/edit#gid=0"
+        }
+      },
+      "id": "b5d3e00d-fe10-4192-bab0-8ecc60319485",
+      "name": "Clear Old Catalog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        1104,
+        -48
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "JNKYkSikFuQJ179A",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Split full catalog back into individual items for sheet writing\nconst data = $('Change Detection').item.json;\nreturn data.full_catalog.map(product => ({ json: product }));"
+      },
+      "id": "cc52a308-51ce-4f66-817a-fa0dcc9d15ff",
+      "name": "Split For Sheets Write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "14sH8As9lTsQ_gUs7h2z7lGt-cSiPisVtZ91RB66KVbA",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "CurrentCatalog",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/14sH8As9lTsQ_gUs7h2z7lGt-cSiPisVtZ91RB66KVbA/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "product_id": "={{ $json.product_id }}",
+            "image_url": "={{ $json.image_url }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "product_id",
+              "displayName": "product_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "normalized_name ",
+              "displayName": "normalized_name ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "price ",
+              "displayName": "price ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "price_numeric ",
+              "displayName": "price_numeric ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "category ",
+              "displayName": "category ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "availability ",
+              "displayName": "availability ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "rating ",
+              "displayName": "rating ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "image_url",
+              "displayName": "image_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "1db5bd77-bc2c-431e-9926-f1eedd1e7370",
+      "name": "Write Current Catalog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        1328,
+        160
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "JNKYkSikFuQJ179A",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "14sH8As9lTsQ_gUs7h2z7lGt-cSiPisVtZ91RB66KVbA",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 980991231,
+          "mode": "list",
+          "cachedResultName": "ChangeLog ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/14sH8As9lTsQ_gUs7h2z7lGt-cSiPisVtZ91RB66KVbA/edit#gid=980991231"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "updated_count": "={{ $('Change Detection').item.json.updated_count }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_timestamp ",
+              "displayName": "run_timestamp ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "total_products ",
+              "displayName": "total_products ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "new_count ",
+              "displayName": "new_count ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "removed_count ",
+              "displayName": "removed_count ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "updated_count",
+              "displayName": "updated_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a6a84f5e-212e-4de1-a758-10f7fdc064a6",
+      "name": "Write Change Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        1328,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "JNKYkSikFuQJ179A",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C095X7NKLHM",
+          "mode": "list",
+          "cachedResultName": "all-charsiinsaan"
+        },
+        "text": "=*Catalog Pipeline Run Complete* 📦\n\n*Total Products:* {{ $('Change Detection').item.json.total_products }}\n*New:* {{ $('Change Detection').item.json.new_count }} 🆕\n*Updated:* {{ $('Change Detection').item.json.updated_count }} 🔄\n*Removed:* {{ $('Change Detection').item.json.removed_count }} ❌\n\n*Run Time:* {{ $('Change Detection').item.json.run_timestamp }}",
+        "otherOptions": {}
+      },
+      "id": "54a8493e-e2b5-4521-bca0-8cfcd1fdbbf2",
+      "name": "Slack — Notify Pipeline Complete",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        80
+      ],
+      "webhookId": "b38789dd-7201-4077-a3cf-e9ec4629d48c",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "NiCahUKGX4p1F57S",
+          "name": "Slack OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"success\",\n  \"message\": \"Catalog pipeline executed successfully\",\n  \"total_products\": {{ $('Change Detection').item.json.total_products }},\n  \"new_count\": {{ $('Change Detection').item.json.new_count }},\n  \"updated_count\": {{ $('Change Detection').item.json.updated_count }},\n  \"removed_count\": {{ $('Change Detection').item.json.removed_count }}\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "93135a36-34db-49d3-bec5-13968e29c59c",
+      "name": "Respond — 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"error\",\n  \"code\": \"NO_PRODUCTS\",\n  \"message\": \"Products array is required and cannot be empty\"\n}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "146bd79f-1f78-4c3c-9b77-2b133af6c00d",
+      "name": "Respond — 400 Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        272
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook — Receive Scraped Data": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Split Products",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Previous Catalog Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond — 400 Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Products": {
+      "main": [
+        [
+          {
+            "node": "GPT-4o — Normalize Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GPT-4o — Normalize Product": {
+      "main": [
+        [
+          {
+            "node": "Format Normalized Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Normalized Product": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Results": {
+      "main": [
+        [
+          {
+            "node": "Clear Old Catalog",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Write Change Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Previous Catalog Data": {
+      "main": [
+        [
+          {
+            "node": "Clear Old Catalog",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Write Change Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Old Catalog": {
+      "main": [
+        [
+          {
+            "node": "Split For Sheets Write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split For Sheets Write": {
+      "main": [
+        [
+          {
+            "node": "Write Current Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Change Log": {
+      "main": [
+        [
+          {
+            "node": "Slack — Notify Pipeline Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack — Notify Pipeline Complete": {
+      "main": [
+        [
+          {
+            "node": "Respond — 200 OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "availableInMCP": false
+  },
+  "versionId": "42ddb0fd-6ace-4245-9c9d-6ce7ce49f7fe",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "daf2c7a5ca8df3b6ed98321c112f824da20a858df7b674847e13800ebb8582d2"
+  },
+  "nodeGroups": [],
+  "id": "O1j7RaeHDECFsTn6",
+  "tags": []
+}
