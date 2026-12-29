@@ -2,7 +2,11 @@
 <img width="1918" height="892" alt="image" src="https://github.com/user-attachments/assets/f24311fe-ec5c-4835-a5d3-07670b13fe1d" />
 <img width="959" height="455" alt="image" src="https://github.com/user-attachments/assets/5911218b-6daf-4d20-8202-4e1ff27b71cf" />
 # 🕷️ E-Commerce Catalog Data Pipeline
-### Automated Scraping → AI Normalization → Change Detection → Sync
+[Python notebook](./catalog_pipeline.ipynb) · [n8n export](./catalog_pipeline.json)
+
+A portfolio prototype for gathering product listings, normalizing fields and preparing a catalog update. The notebook uses a public demo storefront. The architecture below shows the intended hosted workflow.
+
+> **Test in a sandbox.** The export references a `Change Detection` node that is absent from the JSON. It also includes a step that clears a catalog sheet. Keep writes disabled and use disposable sheets until the comparison stage and its outputs have been verified.
 
 ---
 
@@ -14,7 +18,7 @@ This pipeline automates the entire cycle: scrape the live catalog, clean and nor
 
 ---
 
-## 🏗️ System Architecture
+## 🏗️ Target system architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -84,7 +88,7 @@ This pipeline automates the entire cycle: scrape the live catalog, clean and nor
 ## 📋 Pipeline Stage Breakdown
 
 ### Stage 1 — Cloud Run Scraper Service
-A Python service deployed on Google Cloud Run that:
+The [notebook](./catalog_pipeline.ipynb) provides the Python example. The proposed hosted version would use a Cloud Run service that:
 - Crawls the target catalog with full pagination support
 - Extracts structured fields per product: `product_id`, `name`, `price`, `price_numeric`, `image_url`, `availability`, `rating`, `category`, `scraped_at`
 - Sends the complete batch as JSON to the n8n webhook endpoint
@@ -107,7 +111,7 @@ This step cleans up inconsistent naming conventions and produces standardized ca
 ### Stage 4 — Item Reconstruction & Merge
 Each normalized result is paired back to its original scraped product (using n8n's `itemMatching` for reliable lineage tracking — not fragile index-based matching), then all items are merged into a single structured catalog array.
 
-### Stage 5 — Change Detection Engine
+### Stage 5 — Change Detection Engine (design only)
 The core intelligence of the pipeline. A custom JavaScript function compares the current scrape against the previously stored catalog (pulled from Google Sheets) and classifies every product into:
 - **New** — present now, absent before
 - **Removed** — present before, absent now
@@ -186,41 +190,18 @@ curl -X POST https://your-n8n.com/webhook-test/catalog-pipeline \
 
 ---
 
-## 🚀 Setup Instructions
+## Review the example safely
 
-1. Deploy the Python scraper to Cloud Run: `gcloud run deploy catalog-scraper --source .`
-2. Import `workflow.json` into your n8n instance
-3. Set the Cloud Run service's output target to your n8n webhook URL
-4. Connect Google Sheets OAuth2 — create two sheets: `Current Catalog` and `Change Log`
-5. Connect Slack OAuth2 — set target channel for notifications
-6. Activate the n8n workflow
-7. Trigger the Cloud Run scraper manually or via Cloud Scheduler for recurring runs
+1. Open [catalog_pipeline.ipynb](./catalog_pipeline.ipynb) and review the sample data and webhook destination before running cells. The repository contains a notebook, not a deployable Cloud Run service.
+2. Download [catalog_pipeline.json](./catalog_pipeline.json) and import it into an inactive n8n workflow. Use test credentials and a private notification channel.
+3. Inspect the product list and normalization output before enabling spreadsheet writes. The comparison code above illustrates the intended logic. Connect a comparison stage and verify its `full_catalog` output before `Split For Sheets Write`.
+4. In disposable sheets, test a new item, a price change, a removal and an unchanged product. Confirm the final catalog and change log against a saved copy of the input. Keep the original catalog intact until the replacement is validated.
 
----
+## Related projects
 
-## 📊 What This Demonstrates
-
-- ✅ End-to-end data pipeline design (scrape → process → store → notify)
-- ✅ Cloud-native deployment (Google Cloud Run, serverless Python service)
-- ✅ AI-powered data normalization at scale (per-item GPT-4o processing)
-- ✅ Reliable item-lineage tracking in n8n (avoiding common index-matching bugs)
-- ✅ Stateful change detection across pipeline runs (diffing against historical data)
-- ✅ Production-grade error handling and input validation
-- ✅ Multi-channel notification integration (Slack)
-
----
-```
+- [Lead qualification with HubSpot](https://github.com/i250036-creator/ai-sales-lead-automation)
+- [Post-call automation with Twilio](https://github.com/i250036-creator/ai-voice-receptionist)
 
 ---
 
-## 👨‍💻 Built By
-
-**Abdullah** — AI Automation Specialist
-BS Artificial Intelligence — FAST NUCES Islamabad
-Stack: Python · n8n · GPT-4o · Google Cloud Run · LangGraph · RAG
-
-🔗 [Upwork Profile](#) · [LinkedIn](#) · [Portfolio](#)
-
----
-
-> 💡 **Portfolio Note:** Part of a 10-15 project AI automation portfolio. Demo data sourced from books.toscrape.com (a public scraping sandbox) to showcase the pipeline architecture without exposing proprietary business data.
+**[Abdullah Feroz](https://github.com/i250036-creator)** · [Portfolio](https://abdullah-feroz.netlify.app/) · [LinkedIn](https://www.linkedin.com/in/abdullah-feroz-465126379/) · [Upwork](https://www.upwork.com/freelancers/~010e9b5a2a2f1e47c8)
