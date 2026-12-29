@@ -2,6 +2,8 @@
 <img width="1918" height="892" alt="image" src="https://github.com/user-attachments/assets/f24311fe-ec5c-4835-a5d3-07670b13fe1d" />
 <img width="959" height="455" alt="image" src="https://github.com/user-attachments/assets/5911218b-6daf-4d20-8202-4e1ff27b71cf" />
 # 🕷️ E-Commerce Catalog Data Pipeline
+
+**Related case study** · [WooCommerce, QuickBooks and shipping sync](./case-studies/order-to-shipping.md)
 [Python notebook](./catalog_pipeline.ipynb) · [n8n export](./catalog_pipeline.json)
 
 A portfolio prototype for gathering product listings, normalizing fields and preparing a catalog update. The notebook uses a public demo storefront. The architecture below shows the intended hosted workflow.
